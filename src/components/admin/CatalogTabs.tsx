@@ -1,14 +1,16 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Pencil, Plus, Trash2, Upload, X, Search } from 'lucide-react';
+import { ListChecks, Pencil, Plus, Trash2, Upload, X, Search } from 'lucide-react';
 import { PORTRAIT_PRESETS } from '../../lib/assets';
 import { formatFriendlyFirebaseError } from '../../lib/firestoreErrors';
 import {
+  applyStandardThreeTeams,
   removeDepartment,
   removeKpiCriterion,
   removePersonnel,
   saveDepartment,
   saveKpiCriterion,
   savePersonnel,
+  STANDARD_DEPARTMENTS,
   updatePersonnelAvatar,
   uploadImageAsset,
 } from '../../lib/firestoreService';
@@ -50,6 +52,30 @@ export function DepartmentsTab({
   const [status, setStatus] = useState<EntityStatus>('active');
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Department | null>(null);
+  const [confirmSyncStandard, setConfirmSyncStandard] = useState(false);
+
+  const isStandardThree =
+    departments.length === STANDARD_DEPARTMENTS.length &&
+    STANDARD_DEPARTMENTS.every((std) =>
+      departments.some((d) => d.name === std.name && d.status === 'active'),
+    );
+
+  const handleSyncStandard = async () => {
+    setSaving(true);
+    try {
+      const result = await applyStandardThreeTeams(actor);
+      showToast(
+        `Đã chuẩn hóa 3 đội (Đội 1, Đội 2, Đội 3). Xóa ${result.removed} đơn vị cũ và cập nhật ${result.reassignedPersonnel} cán bộ.`,
+        'success',
+      );
+      setConfirmSyncStandard(false);
+      await onRefresh();
+    } catch (error) {
+      showToast(formatFriendlyFirebaseError(error), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -107,20 +133,33 @@ export function DepartmentsTab({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#7A1216]">
-            Quản lý đơn vị / tổ công tác
+            Quản lý đơn vị / đội công tác
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Danh mục các đội, tổ trực thuộc Phòng Kỹ thuật Bảo vệ
+            Danh mục các đội công tác trực thuộc Phòng Kỹ thuật Bảo vệ
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[#7A1216] hover:bg-[#93171C] text-white text-sm font-medium rounded-lg self-start"
-        >
-          <Plus className="w-4 h-4" />
-          Thêm đơn vị
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          {!isStandardThree && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setConfirmSyncStandard(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#FBF5E4] hover:bg-[#F3E5BE] text-[#7A1216] border border-[#C99A2E]/60 text-sm font-medium rounded-lg disabled:opacity-60"
+            >
+              <ListChecks className="w-4 h-4" />
+              Áp dụng 3 đội chuẩn
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#7A1216] hover:bg-[#93171C] text-white text-sm font-medium rounded-lg"
+          >
+            <Plus className="w-4 h-4" />
+            Thêm đơn vị
+          </button>
+        </div>
       </div>
 
       {showForm && (
@@ -265,6 +304,16 @@ export function DepartmentsTab({
         loading={saving}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmSyncStandard}
+        title="Áp dụng danh sách 3 đội công tác chuẩn"
+        description="Hệ thống sẽ thiết lập danh sách gồm đúng 3 đội: Đội 1, Đội 2, Đội 3; tự động chuyển các hồ sơ cán bộ và đánh giá đang gắn với đơn vị cũ sang 3 đội này, sau đó xóa các đơn vị cũ."
+        confirmLabel="Xác nhận chuẩn hóa"
+        loading={saving}
+        onConfirm={handleSyncStandard}
+        onCancel={() => setConfirmSyncStandard(false)}
       />
     </div>
   );
@@ -491,7 +540,7 @@ export function PersonnelTab({
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                  Đơn vị / Tổ công tác *
+                  Đội công tác *
                 </label>
                 <select
                   required

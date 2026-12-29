@@ -118,7 +118,7 @@ export function DashboardTab({
       ).length;
       const ratio = deptPersonnelCount > 0 ? Math.round((exCount / deptPersonnelCount) * 100) : 0;
       return {
-        name: dept.name.replace(/^Đội\s+/i, '').replace(/^Tổ\s+/i, ''),
+        name: dept.name,
         ratio,
         count: exCount,
       };

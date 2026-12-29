@@ -129,7 +129,7 @@ export async function fetchPublicData(): Promise<PublicDashboardBundle> {
 
     const departments = deptSnap.docs
       .map((d) => d.data() as Department)
-      .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }));
 
     const personnel = personnelSnap.docs
       .map((d) => d.data() as Personnel)
@@ -161,7 +161,7 @@ export async function fetchAllDepartments(): Promise<Department[]> {
     const snap = await getDocs(query(collection(db, 'departments'), limit(100)));
     return snap.docs
       .map((d) => d.data() as Department)
-      .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'departments');
   }
@@ -318,6 +318,149 @@ export async function removeDepartment(actor: UserProfile, dept: Department): Pr
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export const STANDARD_DEPARTMENTS = [
+  {
+    id: 'dept_doi_1',
+    name: 'Đội 1',
+    description: 'Đội công tác số 1 thuộc Phòng Kỹ thuật Bảo vệ.',
+  },
+  {
+    id: 'dept_doi_2',
+    name: 'Đội 2',
+    description: 'Đội công tác số 2 thuộc Phòng Kỹ thuật Bảo vệ.',
+  },
+  {
+    id: 'dept_doi_3',
+    name: 'Đội 3',
+    description: 'Đội công tác số 3 thuộc Phòng Kỹ thuật Bảo vệ.',
+  },
+] as const;
+
+export async function applyStandardThreeTeams(actor: UserProfile): Promise<{
+  removed: number;
+  reassignedPersonnel: number;
+  reassignedEvaluations: number;
+}> {
+  const standardIds = new Set<string>(STANDARD_DEPARTMENTS.map((d) => d.id));
+  try {
+    const [deptSnap, personnelSnap, evalSnap] = await Promise.all([
+      getDocs(query(collection(db, 'departments'), limit(100))),
+      getDocs(query(collection(db, 'personnel'), limit(400))),
+      getDocs(query(collection(db, 'monthlyEvaluations'), limit(600))),
+    ]);
+
+    const existingDepts = deptSnap.docs.map((d) => d.data() as Department);
+    const existingById = new Map(existingDepts.map((d) => [d.id, d]));
+
+    // Stage 1: Ensure Đội 1, Đội 2, Đội 3 exist and are active
+    const stage1 = writeBatch(db);
+    for (const std of STANDARD_DEPARTMENTS) {
+      const ref = doc(db, 'departments', std.id);
+      if (existingById.has(std.id)) {
+        const current = existingById.get(std.id)!;
+        stage1.update(ref, {
+          name: std.name,
+          description: current.description || std.description,
+          status: 'active',
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        stage1.set(ref, {
+          id: std.id,
+          name: std.name,
+          description: std.description,
+          status: 'active',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    await stage1.commit();
+
+    // Determine mapping for any legacy/non-standard department IDs
+    const legacyIdMap = new Map<string, string>([
+      ['dept_giam_sat', 'dept_doi_1'],
+      ['dept_ha_tang', 'dept_doi_2'],
+      ['dept_kiem_tra', 'dept_doi_3'],
+      ['dept_tong_hop', 'dept_doi_1'],
+    ]);
+    for (const dept of existingDepts) {
+      if (standardIds.has(dept.id)) continue;
+      const normalized = dept.name.trim().toLowerCase();
+      if (normalized === 'đội 2' || normalized === 'doi 2') {
+        legacyIdMap.set(dept.id, 'dept_doi_2');
+      } else if (normalized === 'đội 3' || normalized === 'doi 3') {
+        legacyIdMap.set(dept.id, 'dept_doi_3');
+      } else if (normalized === 'đội 1' || normalized === 'doi 1') {
+        legacyIdMap.set(dept.id, 'dept_doi_1');
+      }
+    }
+    const mapDeptId = (oldId: string) =>
+      standardIds.has(oldId) ? oldId : legacyIdMap.get(oldId) || 'dept_doi_1';
+
+    // Stage 2: Reassign personnel/evaluations and remove obsolete departments (chunked < 450 ops)
+    const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+    let reassignedPersonnel = 0;
+    let reassignedEvaluations = 0;
+    let removed = 0;
+
+    for (const pDoc of personnelSnap.docs) {
+      const p = pDoc.data() as Personnel;
+      if (!standardIds.has(p.departmentId)) {
+        reassignedPersonnel += 1;
+        const targetId = mapDeptId(p.departmentId);
+        ops.push((b) =>
+          b.update(doc(db, 'personnel', p.id), {
+            departmentId: targetId,
+            updatedAt: serverTimestamp(),
+          }),
+        );
+      }
+    }
+
+    for (const eDoc of evalSnap.docs) {
+      const ev = eDoc.data() as MonthlyEvaluation;
+      if (!standardIds.has(ev.departmentId)) {
+        reassignedEvaluations += 1;
+        const targetId = mapDeptId(ev.departmentId);
+        ops.push((b) =>
+          b.update(doc(db, 'monthlyEvaluations', ev.id), {
+            departmentId: targetId,
+            updatedAt: serverTimestamp(),
+          }),
+        );
+      }
+    }
+
+    for (const dept of existingDepts) {
+      if (!standardIds.has(dept.id)) {
+        removed += 1;
+        ops.push((b) => b.delete(doc(db, 'departments', dept.id)));
+      }
+    }
+
+    const CHUNK = 400;
+    for (let i = 0; i < ops.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      for (const op of ops.slice(i, i + CHUNK)) op(batch);
+      await batch.commit();
+    }
+
+    await logAudit({
+      userId: actor.uid,
+      userDisplayName: actor.displayName,
+      action: 'SYNC_STANDARD_DEPARTMENTS',
+      collectionName: 'departments',
+      documentId: 'dept_doi_1_2_3',
+      description: `Chuẩn hóa danh sách 3 đội công tác (Đội 1, Đội 2, Đội 3). Xóa ${removed} đơn vị cũ, cập nhật ${reassignedPersonnel} cán bộ và ${reassignedEvaluations} hồ sơ đánh giá.`,
+    });
+
+    return { removed, reassignedPersonnel, reassignedEvaluations };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'departments');
   }
 }
 
@@ -862,29 +1005,7 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
     updatedAt: serverTimestamp(),
   });
 
-  const departments = [
-    {
-      id: 'dept_giam_sat',
-      name: 'Đội Giám sát An ninh & Cảm biến',
-      description: 'Vận hành, kiểm định hệ thống camera, kiểm soát vào ra và thiết bị giám sát kỹ thuật.',
-    },
-    {
-      id: 'dept_ha_tang',
-      name: 'Đội Hạ tầng & Bảo mật Mạng',
-      description: 'Quản trị hạ tầng truyền dẫn nội bộ, bảo đảm an toàn thông tin và phòng chống xâm nhập.',
-    },
-    {
-      id: 'dept_kiem_tra',
-      name: 'Đội Kiểm tra Kỹ thuật & Rà phá',
-      description: 'Thực hiện kiểm tra an toàn kỹ thuật các mục tiêu trọng điểm và sự kiện chính trị.',
-    },
-    {
-      id: 'dept_tong_hop',
-      name: 'Tổ Tham mưu – Tổng hợp',
-      description: 'Công tác tham mưu, xây dựng quy trình, điều phối nhân lực và hậu cần kỹ thuật.',
-    },
-  ];
-  for (const d of departments) {
+  for (const d of STANDARD_DEPARTMENTS) {
     batch1.set(doc(db, 'departments', d.id), {
       ...d,
       status: 'active',
@@ -953,7 +1074,7 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
       fullName: 'Nguyễn Minh Quân',
       rank: 'Thiếu tá',
       position: 'Đội trưởng',
-      departmentId: 'dept_giam_sat',
+      departmentId: 'dept_doi_1',
       avatarUrl: PORTRAIT_PRESETS[0].url,
     },
     {
@@ -961,15 +1082,15 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
       fullName: 'Lê Thu Hương',
       rank: 'Đại úy',
       position: 'Phó Đội trưởng',
-      departmentId: 'dept_ha_tang',
+      departmentId: 'dept_doi_2',
       avatarUrl: PORTRAIT_PRESETS[1].url,
     },
     {
       id: 'cb_pham_van_hiep',
       fullName: 'Phạm Văn Hiệp',
       rank: 'Trung tá',
-      position: 'Tổ trưởng kỹ thuật',
-      departmentId: 'dept_kiem_tra',
+      position: 'Đội trưởng',
+      departmentId: 'dept_doi_3',
       avatarUrl: PORTRAIT_PRESETS[2].url,
     },
     {
@@ -977,15 +1098,15 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
       fullName: 'Trần Đức An',
       rank: 'Thượng úy',
       position: 'Cán bộ kỹ thuật',
-      departmentId: 'dept_ha_tang',
+      departmentId: 'dept_doi_2',
       avatarUrl: PORTRAIT_PRESETS[3].url,
     },
     {
       id: 'cb_vu_thi_mai_lan',
       fullName: 'Vũ Thị Mai Lan',
       rank: 'Đại úy',
-      position: 'Cán bộ tham mưu',
-      departmentId: 'dept_tong_hop',
+      position: 'Cán bộ kỹ thuật',
+      departmentId: 'dept_doi_1',
       avatarUrl: PORTRAIT_PRESETS[4].url,
     },
     {
@@ -993,7 +1114,7 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
       fullName: 'Hoàng Gia Bảo',
       rank: 'Trung úy',
       position: 'Kỹ thuật viên',
-      departmentId: 'dept_giam_sat',
+      departmentId: 'dept_doi_3',
       avatarUrl: '',
     },
   ];
@@ -1023,7 +1144,7 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
     {
       id: `ev_${nowYear}_${String(nowMonth).padStart(2, '0')}_quan`,
       personnelId: 'cb_nguyen_minh_quan',
-      departmentId: 'dept_giam_sat',
+      departmentId: 'dept_doi_1',
       month: nowMonth,
       year: nowYear,
       kpiScores: makeScores([20, 29, 20, 14, 15]),
@@ -1054,7 +1175,7 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
     {
       id: `ev_${nowYear}_${String(nowMonth).padStart(2, '0')}_huong`,
       personnelId: 'cb_le_thu_huong',
-      departmentId: 'dept_ha_tang',
+      departmentId: 'dept_doi_2',
       month: nowMonth,
       year: nowYear,
       kpiScores: makeScores([19.5, 29, 19.5, 14.5, 14]),
@@ -1077,7 +1198,7 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
     {
       id: `ev_${nowYear}_${String(nowMonth).padStart(2, '0')}_hiep`,
       personnelId: 'cb_pham_van_hiep',
-      departmentId: 'dept_kiem_tra',
+      departmentId: 'dept_doi_3',
       month: nowMonth,
       year: nowYear,
       kpiScores: makeScores([20, 28, 19, 13, 15]),
@@ -1100,7 +1221,7 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
     {
       id: `ev_${nowYear}_${String(nowMonth).padStart(2, '0')}_an`,
       personnelId: 'cb_tran_duc_an',
-      departmentId: 'dept_ha_tang',
+      departmentId: 'dept_doi_2',
       month: nowMonth,
       year: nowYear,
       kpiScores: makeScores([19, 28.5, 19, 13.5, 14]),
@@ -1123,7 +1244,7 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
     {
       id: `ev_${nowYear}_${String(nowMonth).padStart(2, '0')}_lan`,
       personnelId: 'cb_vu_thi_mai_lan',
-      departmentId: 'dept_tong_hop',
+      departmentId: 'dept_doi_1',
       month: nowMonth,
       year: nowYear,
       kpiScores: makeScores([19.5, 27.5, 19, 12.5, 14.5]),
@@ -1146,7 +1267,7 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
     {
       id: `ev_${prevYear}_${String(prevMonth).padStart(2, '0')}_quan`,
       personnelId: 'cb_nguyen_minh_quan',
-      departmentId: 'dept_giam_sat',
+      departmentId: 'dept_doi_1',
       month: prevMonth,
       year: prevYear,
       kpiScores: makeScores([19, 28, 19, 13, 14]),
@@ -1169,7 +1290,7 @@ export async function seedInitialUnitData(actor: UserProfile): Promise<void> {
     {
       id: `ev_${nowYear}_${String(nowMonth).padStart(2, '0')}_bao`,
       personnelId: 'cb_hoang_gia_bao',
-      departmentId: 'dept_giam_sat',
+      departmentId: 'dept_doi_3',
       month: nowMonth,
       year: nowYear,
       kpiScores: makeScores([19, 27, 19, 13, 14]),
