@@ -1,0 +1,39 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isImageUnder2MB() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 2 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+    }
+
+    function isImageUnder5MB() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+    }
+
+    // Ảnh chân dung cán bộ (hiển thị công khai trên bảng vinh danh)
+    match /portraits/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn() && isImageUnder2MB();
+    }
+
+    // Ảnh minh chứng thành tích tháng
+    match /evidence/{evaluationId}/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn() && isImageUnder5MB();
+    }
+  }
+}

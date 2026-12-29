@@ -1,0 +1,6 @@
+{
+  "name": "Gương sáng Kỹ thuật Bảo vệ",
+  "description": "Ghi nhận thành tích – Lan tỏa gương sáng – Thi đua hoàn thành xuất sắc nhiệm vụ. Hệ thống tuyên dương, biểu dương cá nhân xuất sắc hằng tháng thuộc Phòng Kỹ thuật Bảo vệ.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,210 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated staff account authorized for admin or data entry operations.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "role": { "type": "string", "enum": ["admin", "data_entry"] },
+        "status": { "type": "string", "enum": ["active", "disabled"] },
+        "departmentId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Admin-issued pre-authorization mapping an email to a role and active status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "data_entry"] },
+        "status": { "type": "string", "enum": ["active", "disabled"] },
+        "departmentId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "displayName", "role", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Organizational team or sub-unit within Phòng Kỹ thuật Bảo vệ.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "status", "createdAt", "updatedAt"]
+    },
+    "Personnel": {
+      "title": "Personnel",
+      "description": "Publicly displayable officer profile (contains no sensitive PII such as phone, email, or national ID).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rank": { "type": "string", "maxLength": 80 },
+        "position": { "type": "string", "maxLength": 120 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "avatarUrl": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fullName", "rank", "position", "departmentId", "avatarUrl", "status", "createdAt", "updatedAt"]
+    },
+    "KpiCriterion": {
+      "title": "KpiCriterion",
+      "description": "Configurable KPI evaluation criterion with maximum score and weight.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 500 },
+        "maxScore": { "type": "number" },
+        "weight": { "type": "number" },
+        "order": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "maxScore", "weight", "order", "status", "createdAt", "updatedAt"]
+    },
+    "MonthlyEvaluation": {
+      "title": "MonthlyEvaluation",
+      "description": "Monthly KPI assessment and achievements for an officer. Only PUBLISHED records are publicly visible.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "personnelId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "month": { "type": "number" },
+        "year": { "type": "number" },
+        "kpiScores": { "type": "array" },
+        "totalScore": { "type": "number" },
+        "maxTotalScore": { "type": "number" },
+        "classification": { "type": "string", "maxLength": 60 },
+        "isExcellence": { "type": "boolean" },
+        "achievements": { "type": "array" },
+        "status": { "type": "string", "enum": ["DRAFT", "SUBMITTED", "APPROVED", "PUBLISHED", "REJECTED"] },
+        "reviewNote": { "type": "string", "maxLength": 600 },
+        "submittedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "personnelId",
+        "departmentId",
+        "month",
+        "year",
+        "kpiScores",
+        "totalScore",
+        "maxTotalScore",
+        "classification",
+        "isExcellence",
+        "achievements",
+        "status",
+        "reviewNote",
+        "submittedBy",
+        "approvedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Global application configuration and active published period.",
+      "type": "object",
+      "properties": {
+        "organizationName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "applicationName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "slogan": { "type": "string", "maxLength": 300 },
+        "aboutSummary": { "type": "string", "maxLength": 2000 },
+        "excellenceThreshold": { "type": "number" },
+        "monthlyExcellenceRatio": { "type": "number" },
+        "currentPublishedMonth": { "type": "number" },
+        "currentPublishedYear": { "type": "number" },
+        "totalUnitHeadcount": { "type": "number" },
+        "classificationBands": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "organizationName",
+        "applicationName",
+        "slogan",
+        "aboutSummary",
+        "excellenceThreshold",
+        "monthlyExcellenceRatio",
+        "currentPublishedMonth",
+        "currentPublishedYear",
+        "totalUnitHeadcount",
+        "classificationBands",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit record of administrative and data-entry mutations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userDisplayName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "collectionName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "documentId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userDisplayName", "action", "collectionName", "documentId", "description", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "System user accounts and roles (admin/data_entry). Restricted to owner or admin."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvite" },
+      "description": "Pre-authorized accounts created by admins before first Google sign-in."
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Teams and divisions inside Phòng Kỹ thuật Bảo vệ."
+    },
+    "/personnel/{personnelId}": {
+      "schema": { "$ref": "#/entities/Personnel" },
+      "description": "Publicly non-sensitive officer profiles for commendation display."
+    },
+    "/kpiCriteria/{criterionId}": {
+      "schema": { "$ref": "#/entities/KpiCriterion" },
+      "description": "Configurable KPI evaluation criteria."
+    },
+    "/monthlyEvaluations/{evaluationId}": {
+      "schema": { "$ref": "#/entities/MonthlyEvaluation" },
+      "description": "Monthly KPI evaluations and achievements. Only PUBLISHED docs are public."
+    },
+    "/systemSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Global application settings document (settingId = 'global')."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable operational audit logs readable only by admins."
+    }
+  }
+}

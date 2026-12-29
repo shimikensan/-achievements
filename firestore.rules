@@ -1,0 +1,483 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 4.1: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 200 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function emailKey(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'buocngoat2020@gmail.com';
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function inviteDocPath(id) {
+      return /databases/$(database)/documents/invites/$(id);
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(userDocPath(request.auth.uid)) &&
+        get(userDocPath(request.auth.uid)).data.role == 'admin' &&
+        get(userDocPath(request.auth.uid)).data.status == 'active'
+      );
+    }
+
+    function isActiveDataEntry() {
+      return isVerified() &&
+        exists(userDocPath(request.auth.uid)) &&
+        get(userDocPath(request.auth.uid)).data.role == 'data_entry' &&
+        get(userDocPath(request.auth.uid)).data.status == 'active';
+    }
+
+    function isActiveStaff() {
+      return isAdmin() || isActiveDataEntry();
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Pillar 2)
+    // -------------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'status', 'departmentId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidString(data.displayName, 1, 120) &&
+        isValidString(data.email, 3, 180) &&
+        (data.role == 'admin' || data.role == 'data_entry') &&
+        (data.status == 'active' || data.status == 'disabled') &&
+        isValidOptionalString(data, 'departmentId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['id', 'email', 'displayName', 'role', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'email', 'displayName', 'role', 'status', 'departmentId', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidInviteId(data.id) &&
+        isValidString(data.email, 3, 180) &&
+        isValidString(data.displayName, 1, 120) &&
+        (data.role == 'admin' || data.role == 'data_entry') &&
+        (data.status == 'active' || data.status == 'disabled') &&
+        isValidOptionalString(data, 'departmentId', 128) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['id', 'name', 'description', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'description', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidString(data.name, 1, 120) &&
+        isValidString(data.description, 0, 500) &&
+        (data.status == 'active' || data.status == 'inactive') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPersonnel(data) {
+      return data.keys().hasAll(['id', 'fullName', 'rank', 'position', 'departmentId', 'avatarUrl', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'fullName', 'rank', 'position', 'departmentId', 'avatarUrl', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidString(data.fullName, 1, 120) &&
+        isValidString(data.rank, 0, 80) &&
+        isValidString(data.position, 0, 120) &&
+        isValidId(data.departmentId) &&
+        isValidString(data.avatarUrl, 0, 600) &&
+        (data.status == 'active' || data.status == 'inactive') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidKpiCriterion(data) {
+      return data.keys().hasAll(['id', 'name', 'description', 'maxScore', 'weight', 'order', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'description', 'maxScore', 'weight', 'order', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidString(data.name, 1, 160) &&
+        isValidString(data.description, 0, 500) &&
+        data.maxScore is number && data.maxScore > 0 && data.maxScore <= 1000 &&
+        data.weight is number && data.weight > 0 && data.weight <= 10 &&
+        data.order is number && data.order >= 0 && data.order <= 1000 &&
+        (data.status == 'active' || data.status == 'inactive') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidKpiScoreArray(arr) {
+      return arr is list && arr.size() <= 40 && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isValidAchievementArray(arr) {
+      return arr is list && arr.size() <= 30 && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isValidEvaluation(data) {
+      return data.keys().hasAll([
+          'id', 'personnelId', 'departmentId', 'month', 'year',
+          'kpiScores', 'totalScore', 'maxTotalScore', 'classification',
+          'isExcellence', 'achievements', 'status', 'reviewNote',
+          'submittedBy', 'approvedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'personnelId', 'departmentId', 'month', 'year',
+          'kpiScores', 'totalScore', 'maxTotalScore', 'classification',
+          'isExcellence', 'achievements', 'status', 'reviewNote',
+          'submittedBy', 'approvedBy', 'publishedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.personnelId) &&
+        isValidId(data.departmentId) &&
+        data.month is number && data.month >= 1 && data.month <= 12 &&
+        data.year is number && data.year >= 2020 && data.year <= 2100 &&
+        isValidKpiScoreArray(data.kpiScores) &&
+        data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 10000 &&
+        data.maxTotalScore is number && data.maxTotalScore > 0 && data.maxTotalScore <= 10000 &&
+        isValidString(data.classification, 1, 60) &&
+        data.isExcellence is bool &&
+        isValidAchievementArray(data.achievements) &&
+        (data.status == 'DRAFT' || data.status == 'SUBMITTED' || data.status == 'APPROVED' || data.status == 'PUBLISHED' || data.status == 'REJECTED') &&
+        isValidString(data.reviewNote, 0, 600) &&
+        isValidId(data.submittedBy) &&
+        isValidString(data.approvedBy, 0, 128) &&
+        (!('publishedAt' in data) || data.publishedAt == null || data.publishedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSystemSettings(data) {
+      return data.keys().hasAll([
+          'organizationName', 'applicationName', 'slogan', 'aboutSummary',
+          'excellenceThreshold', 'monthlyExcellenceRatio',
+          'currentPublishedMonth', 'currentPublishedYear', 'totalUnitHeadcount',
+          'classificationBands', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'organizationName', 'applicationName', 'slogan', 'aboutSummary',
+          'excellenceThreshold', 'monthlyExcellenceRatio',
+          'currentPublishedMonth', 'currentPublishedYear', 'totalUnitHeadcount',
+          'classificationBands', 'updatedAt'
+        ]) &&
+        isValidString(data.organizationName, 1, 160) &&
+        isValidString(data.applicationName, 1, 160) &&
+        isValidString(data.slogan, 0, 300) &&
+        isValidString(data.aboutSummary, 0, 2000) &&
+        data.excellenceThreshold is number && data.excellenceThreshold >= 0 && data.excellenceThreshold <= 1000 &&
+        data.monthlyExcellenceRatio is number && data.monthlyExcellenceRatio >= 0 && data.monthlyExcellenceRatio <= 100 &&
+        data.currentPublishedMonth is number && data.currentPublishedMonth >= 1 && data.currentPublishedMonth <= 12 &&
+        data.currentPublishedYear is number && data.currentPublishedYear >= 2020 && data.currentPublishedYear <= 2100 &&
+        data.totalUnitHeadcount is number && data.totalUnitHeadcount >= 0 && data.totalUnitHeadcount <= 100000 &&
+        data.classificationBands is list && data.classificationBands.size() <= 10 &&
+        (data.classificationBands.size() == 0 || data.classificationBands[0] is map) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userDisplayName', 'action',
+          'collectionName', 'documentId', 'description', 'timestamp'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'userDisplayName', 'action',
+          'collectionName', 'documentId', 'description', 'timestamp'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        isValidString(data.userDisplayName, 0, 120) &&
+        isValidString(data.action, 1, 60) &&
+        isValidString(data.collectionName, 1, 80) &&
+        isValidString(data.documentId, 0, 128) &&
+        isValidString(data.description, 1, 600) &&
+        data.timestamp is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{userId} — PII Isolated (Pillar 6)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) && isVerified() && isValidUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isBootstrappedAdmin() &&
+            userId == request.auth.uid &&
+            incoming().role == 'admin' &&
+            incoming().status == 'active' &&
+            incoming().email == request.auth.token.email
+          ) ||
+          (
+            userId == request.auth.uid &&
+            incoming().email == request.auth.token.email &&
+            exists(inviteDocPath(emailKey(request.auth.token.email))) &&
+            get(inviteDocPath(emailKey(request.auth.token.email))).data.status == 'active' &&
+            get(inviteDocPath(emailKey(request.auth.token.email))).data.role == incoming().role &&
+            incoming().status == 'active'
+          ) ||
+          isAdmin()
+        );
+
+      allow update: if isValidId(userId) && isVerified() && isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'departmentId', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // /invites/{inviteId} — Pre-authorized staff email invites
+    // -------------------------------------------------------------------------
+    match /invites/{inviteId} {
+      allow get: if isValidInviteId(inviteId) && (
+        isAdmin() ||
+        (isVerified() && inviteId == emailKey(request.auth.token.email))
+      );
+      allow list: if isAdmin();
+
+      allow create: if isValidInviteId(inviteId) && isAdmin() && isValidInvite(incoming()) &&
+        incoming().id == inviteId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidInviteId(inviteId) && isAdmin() && isValidInvite(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'departmentId', 'updatedAt']);
+
+      allow delete: if isValidInviteId(inviteId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /departments/{departmentId}
+    // -------------------------------------------------------------------------
+    match /departments/{departmentId} {
+      allow get: if isValidId(departmentId) && (existing().status == 'active' || isActiveStaff() || isAdmin());
+      allow list: if existing().status == 'active' || isActiveStaff() || isAdmin();
+
+      allow create: if isValidId(departmentId) && isAdmin() && isValidDepartment(incoming()) &&
+        incoming().id == departmentId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(departmentId) && isAdmin() && isValidDepartment(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'status', 'updatedAt']);
+
+      allow delete: if isValidId(departmentId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /personnel/{personnelId} — Publicly displayable profile (no PII)
+    // -------------------------------------------------------------------------
+    match /personnel/{personnelId} {
+      allow get: if isValidId(personnelId) && (existing().status == 'active' || isActiveStaff() || isAdmin());
+      allow list: if existing().status == 'active' || isActiveStaff() || isAdmin();
+
+      allow create: if isValidId(personnelId) && isAdmin() && isValidPersonnel(incoming()) &&
+        incoming().id == personnelId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/departments/$(incoming().departmentId));
+
+      allow update: if isValidId(personnelId) && isValidPersonnel(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'rank', 'position', 'departmentId', 'avatarUrl', 'status', 'updatedAt'])) ||
+          (isActiveDataEntry() && incoming().diff(existing()).affectedKeys().hasOnly(['avatarUrl', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(personnelId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /kpiCriteria/{criterionId}
+    // -------------------------------------------------------------------------
+    match /kpiCriteria/{criterionId} {
+      allow get: if isValidId(criterionId) && (existing().status == 'active' || isActiveStaff() || isAdmin());
+      allow list: if existing().status == 'active' || isActiveStaff() || isAdmin();
+
+      allow create: if isValidId(criterionId) && isAdmin() && isValidKpiCriterion(incoming()) &&
+        incoming().id == criterionId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(criterionId) && isAdmin() && isValidKpiCriterion(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'maxScore', 'weight', 'order', 'status', 'updatedAt']);
+
+      allow delete: if isValidId(criterionId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // /monthlyEvaluations/{evaluationId}
+    // -------------------------------------------------------------------------
+    match /monthlyEvaluations/{evaluationId} {
+      allow get: if isValidId(evaluationId) && (
+        existing().status == 'PUBLISHED' ||
+        isAdmin() ||
+        (isActiveDataEntry() && existing().submittedBy == request.auth.uid)
+      );
+
+      allow list: if (
+        existing().status == 'PUBLISHED' ||
+        isAdmin() ||
+        (isActiveDataEntry() && existing().submittedBy == request.auth.uid)
+      );
+
+      allow create: if isValidId(evaluationId) && isActiveStaff() && isValidEvaluation(incoming()) &&
+        incoming().id == evaluationId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/personnel/$(incoming().personnelId)) &&
+        exists(/databases/$(database)/documents/departments/$(incoming().departmentId)) &&
+        (
+          (
+            isAdmin() &&
+            incoming().submittedBy == request.auth.uid
+          ) ||
+          (
+            isActiveDataEntry() &&
+            incoming().submittedBy == request.auth.uid &&
+            incoming().approvedBy == '' &&
+            (incoming().status == 'DRAFT' || incoming().status == 'SUBMITTED')
+          )
+        );
+
+      allow update: if isValidId(evaluationId) && isActiveStaff() && isValidEvaluation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'departmentId', 'kpiScores', 'totalScore', 'maxTotalScore',
+              'classification', 'isExcellence', 'achievements', 'status',
+              'reviewNote', 'approvedBy', 'publishedAt', 'updatedAt'
+            ])
+          ) ||
+          (
+            isActiveDataEntry() &&
+            existing().submittedBy == request.auth.uid &&
+            incoming().submittedBy == existing().submittedBy &&
+            (existing().status == 'DRAFT' || existing().status == 'REJECTED') &&
+            (incoming().status == 'DRAFT' || incoming().status == 'SUBMITTED') &&
+            incoming().approvedBy == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'kpiScores', 'totalScore', 'maxTotalScore',
+              'classification', 'isExcellence', 'achievements', 'status', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(evaluationId) && (
+        isAdmin() ||
+        (isActiveDataEntry() && existing().submittedBy == request.auth.uid && existing().status == 'DRAFT')
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // /systemSettings/{settingId}
+    // -------------------------------------------------------------------------
+    match /systemSettings/{settingId} {
+      allow get: if settingId == 'global';
+      allow list: if isAdmin();
+
+      allow create: if settingId == 'global' && isAdmin() && isValidSystemSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if settingId == 'global' && isAdmin() && isValidSystemSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'organizationName', 'applicationName', 'slogan', 'aboutSummary',
+          'excellenceThreshold', 'monthlyExcellenceRatio',
+          'currentPublishedMonth', 'currentPublishedYear', 'totalUnitHeadcount',
+          'classificationBands', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /auditLogs/{logId} — Immutable append-only audit trail
+    // -------------------------------------------------------------------------
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(logId) && isActiveStaff() && isValidAuditLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().userId == request.auth.uid &&
+        incoming().timestamp == request.time;
+
+      allow update, delete: if false;
+    }
+  }
+}
