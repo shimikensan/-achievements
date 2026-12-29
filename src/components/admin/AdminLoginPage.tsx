@@ -14,7 +14,7 @@ export function AdminLoginPage({ onBackToPublic }: AdminLoginPageProps) {
     <div className="min-h-screen bg-[#4A090C] flex flex-col items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-8 sm:p-10">
         <div className="flex flex-col items-center text-center mb-8">
-          <EmblemIcon className="w-12 h-12 mb-4" />
+          <EmblemIcon className="h-14 w-auto mb-4" />
           <h1 className="font-serif text-2xl font-semibold text-[#7A1216]">
             Khu vực quản trị
           </h1>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Building2,
   CheckSquare,
@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  RefreshCw,
   Settings,
   Sliders,
   UserCog,
@@ -70,6 +71,8 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
   const [activeTab, setActiveTab] = useState<AdminTabKey>('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [initialized, setInitialized] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [settings, setSettings] = useState<SystemSettings>({
     ...DEFAULT_SETTINGS_VALUES,
@@ -83,45 +86,106 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
   const [invites, setInvites] = useState<UserInvite[]>([]);
   const [logs, setLogs] = useState<AuditLog[]>([]);
 
-  const loadData = useCallback(async () => {
-    if (!profile || profile.status !== 'active') return;
-    setLoading(true);
-    try {
-      const [s, d, p, k, ev] = await Promise.all([
-        fetchPublicSettings(),
-        fetchAllDepartments(),
-        fetchAllPersonnel(),
-        fetchAllKpiCriteria(),
-        fetchEvaluationsForStaff(profile.role, profile.uid),
-      ]);
-      setSettings(s);
-      setDepartments(d);
-      setPersonnel(p);
-      setKpiCriteria(k);
-      setEvaluations(ev);
-
-      if (profile.role === 'admin') {
-        const [userBundle, auditLogs] = await Promise.all([
-          fetchUsersAndInvites(),
-          fetchAuditLogs(),
-        ]);
-        setUsers(userBundle.users);
-        setInvites(userBundle.invites);
-        setLogs(auditLogs);
-      }
-      onPublicDataChanged();
-    } catch (error) {
-      showToast(formatFriendlyFirebaseError(error), 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [profile, showToast, onPublicDataChanged]);
+  const showToastRef = useRef(showToast);
+  const onPublicChangedRef = useRef(onPublicDataChanged);
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
-    if (isAuthorized) {
-      void loadData();
+    showToastRef.current = showToast;
+  }, [showToast]);
+
+  useEffect(() => {
+    onPublicChangedRef.current = onPublicDataChanged;
+  }, [onPublicDataChanged]);
+
+  const profileUid = profile?.uid ?? '';
+  const profileRole = profile?.role ?? '';
+  const profileStatus = profile?.status ?? '';
+
+  const loadData = useCallback(
+    async (notifyPublic = false) => {
+      if (!profileUid || profileStatus !== 'active' || inFlightRef.current) return;
+      if (profileRole !== 'admin' && profileRole !== 'data_entry') return;
+
+      inFlightRef.current = true;
+      setLoading(true);
+      setLoadError(null);
+
+      try {
+        const coreResults = await Promise.allSettled([
+          fetchPublicSettings(),
+          fetchAllDepartments(),
+          fetchAllPersonnel(),
+          fetchAllKpiCriteria(),
+          fetchEvaluationsForStaff(profileRole, profileUid),
+        ]);
+
+        const errors: string[] = [];
+
+        if (coreResults[0].status === 'fulfilled') setSettings(coreResults[0].value);
+        else errors.push(formatFriendlyFirebaseError(coreResults[0].reason));
+
+        if (coreResults[1].status === 'fulfilled') setDepartments(coreResults[1].value);
+        else errors.push(formatFriendlyFirebaseError(coreResults[1].reason));
+
+        if (coreResults[2].status === 'fulfilled') setPersonnel(coreResults[2].value);
+        else errors.push(formatFriendlyFirebaseError(coreResults[2].reason));
+
+        if (coreResults[3].status === 'fulfilled') setKpiCriteria(coreResults[3].value);
+        else errors.push(formatFriendlyFirebaseError(coreResults[3].reason));
+
+        if (coreResults[4].status === 'fulfilled') setEvaluations(coreResults[4].value);
+        else errors.push(formatFriendlyFirebaseError(coreResults[4].reason));
+
+        if (profileRole === 'admin') {
+          const adminResults = await Promise.allSettled([
+            fetchUsersAndInvites(),
+            fetchAuditLogs(),
+          ]);
+          if (adminResults[0].status === 'fulfilled') {
+            setUsers(adminResults[0].value.users);
+            setInvites(adminResults[0].value.invites);
+          } else {
+            errors.push(formatFriendlyFirebaseError(adminResults[0].reason));
+          }
+          if (adminResults[1].status === 'fulfilled') {
+            setLogs(adminResults[1].value);
+          } else {
+            console.warn('Could not load auditLogs:', adminResults[1].reason);
+          }
+        }
+
+        if (errors.length > 0) {
+          const uniqueFirst = errors[0];
+          setLoadError(uniqueFirst);
+          showToastRef.current(uniqueFirst, 'error');
+        }
+
+        if (notifyPublic) {
+          onPublicChangedRef.current();
+        }
+      } catch (error) {
+        const msg = formatFriendlyFirebaseError(error);
+        setLoadError(msg);
+        showToastRef.current(msg, 'error');
+      } finally {
+        inFlightRef.current = false;
+        setLoading(false);
+        setInitialized(true);
+      }
+    },
+    [profileUid, profileRole, profileStatus],
+  );
+
+  const refreshAfterMutation = useCallback(async () => {
+    await loadData(true);
+  }, [loadData]);
+
+  useEffect(() => {
+    if (isAuthorized && profileUid) {
+      void loadData(false);
     }
-  }, [isAuthorized, loadData]);
+  }, [isAuthorized, profileUid, loadData]);
 
   if (!authReady) {
     return (
@@ -171,7 +235,7 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
           onClick={onBackToPublic}
           className="flex items-center gap-2.5 text-left"
         >
-          <EmblemIcon className="w-7 h-7 shrink-0" />
+          <EmblemIcon className="h-9 w-auto shrink-0" />
           <div className="leading-tight">
             <p className="font-serif text-sm font-semibold text-white">Quản trị viên</p>
             <p className="text-[11px] text-[#E5C158]">Kỹ thuật Bảo vệ</p>
@@ -273,13 +337,52 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
             <Menu className="w-5 h-5" />
             <span>Quản trị hệ thống</span>
           </button>
-          <span className="text-xs text-slate-500">
-            {isAdmin ? 'ADMIN' : 'DATA_ENTRY'}
-          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void loadData(false)}
+              aria-label="Tải lại dữ liệu"
+              className="p-1.5 text-slate-600 hover:text-[#7A1216] disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <span className="text-xs text-slate-500">
+              {isAdmin ? 'ADMIN' : 'DATA_ENTRY'}
+            </span>
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          {loading && evaluations.length === 0 && departments.length === 0 ? (
+          <div className="hidden lg:flex items-center justify-between mb-6 pb-3 border-b border-slate-200/80 text-xs text-slate-500">
+            <span>
+              Khu vực quản trị · {isAdmin ? 'Quản trị viên (ADMIN)' : 'Người nhập liệu (DATA_ENTRY)'}
+            </span>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void loadData(false)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:border-[#7A1216] text-slate-700 hover:text-[#7A1216] rounded-lg transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>{loading ? 'Đang đồng bộ...' : 'Làm mới dữ liệu'}</span>
+            </button>
+          </div>
+
+          {loadError && (
+            <div className="mb-5 p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-800 flex items-center justify-between gap-3">
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={() => void loadData(false)}
+                className="font-semibold underline shrink-0"
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+
+          {!initialized && loading ? (
             <div className="py-16 text-center text-sm text-slate-500">
               Đang tải dữ liệu quản trị...
             </div>
@@ -293,7 +396,7 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
                   personnel={personnel}
                   evaluations={evaluations}
                   usersCount={users.length + invites.length}
-                  onRefresh={loadData}
+                  onRefresh={refreshAfterMutation}
                   onNavigateTab={(t) => setActiveTab(t)}
                 />
               )}
@@ -305,7 +408,7 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
                   personnel={personnel}
                   kpiCriteria={kpiCriteria}
                   evaluations={evaluations}
-                  onRefresh={loadData}
+                  onRefresh={refreshAfterMutation}
                 />
               )}
               {activeTab === 'review' && isAdmin && (
@@ -314,7 +417,7 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
                   departments={departments}
                   personnel={personnel}
                   evaluations={evaluations}
-                  onRefresh={loadData}
+                  onRefresh={refreshAfterMutation}
                 />
               )}
               {activeTab === 'publish' && isAdmin && (
@@ -324,7 +427,7 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
                   departments={departments}
                   personnel={personnel}
                   evaluations={evaluations}
-                  onRefresh={loadData}
+                  onRefresh={refreshAfterMutation}
                 />
               )}
               {activeTab === 'personnel' && (
@@ -332,7 +435,7 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
                   actor={profile}
                   departments={departments}
                   personnel={personnel}
-                  onRefresh={loadData}
+                  onRefresh={refreshAfterMutation}
                 />
               )}
               {activeTab === 'departments' && isAdmin && (
@@ -340,14 +443,14 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
                   actor={profile}
                   departments={departments}
                   personnel={personnel}
-                  onRefresh={loadData}
+                  onRefresh={refreshAfterMutation}
                 />
               )}
               {activeTab === 'kpi' && isAdmin && (
                 <KpiCriteriaTab
                   actor={profile}
                   criteria={kpiCriteria}
-                  onRefresh={loadData}
+                  onRefresh={refreshAfterMutation}
                 />
               )}
               {activeTab === 'users' && isAdmin && (
@@ -356,7 +459,7 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
                   departments={departments}
                   users={users}
                   invites={invites}
-                  onRefresh={loadData}
+                  onRefresh={refreshAfterMutation}
                 />
               )}
               {activeTab === 'audit' && isAdmin && <AuditLogsTab logs={logs} />}
@@ -364,7 +467,7 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
                 <SettingsTab
                   actor={profile}
                   settings={settings}
-                  onRefresh={loadData}
+                  onRefresh={refreshAfterMutation}
                 />
               )}
             </>

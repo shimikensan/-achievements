@@ -154,6 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
+      console.error('Google Sign-In error:', error);
       setAuthError(formatFriendlyFirebaseError(error));
     } finally {
       setAuthLoading(false);

@@ -130,9 +130,7 @@ function AppRouter() {
     return (
       <AdminShell
         onBackToPublic={backToPublic}
-        onPublicDataChanged={() => {
-          void loadPublicData();
-        }}
+        onPublicDataChanged={loadPublicData}
       />
     );
   }

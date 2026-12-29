@@ -44,7 +44,7 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerified() && request.auth.token.email == 'buocngoat2020@gmail.com';
+      return isVerified() && request.auth.token.email.lower() == 'buocngoat2020@gmail.com';
     }
 
     function userDocPath(uid) {
@@ -256,11 +256,11 @@ service cloud.firestore {
             userId == request.auth.uid &&
             incoming().role == 'admin' &&
             incoming().status == 'active' &&
-            incoming().email == request.auth.token.email
+            incoming().email.lower() == request.auth.token.email.lower()
           ) ||
           (
             userId == request.auth.uid &&
-            incoming().email == request.auth.token.email &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
             exists(inviteDocPath(emailKey(request.auth.token.email))) &&
             get(inviteDocPath(emailKey(request.auth.token.email))).data.status == 'active' &&
             get(inviteDocPath(emailKey(request.auth.token.email))).data.role == incoming().role &&

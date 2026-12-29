@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Download, Plus, Trash2, Shield, Database } from 'lucide-react';
 import { formatTimestampVi } from '../../lib/format';
 import { formatFriendlyFirebaseError } from '../../lib/firestoreErrors';
@@ -429,6 +429,21 @@ export function SettingsTab({
   const [saving, setSaving] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
   const [seeding, setSeeding] = useState(false);
+
+  useEffect(() => {
+    setForm({
+      organizationName: settings.organizationName,
+      applicationName: settings.applicationName,
+      slogan: settings.slogan,
+      aboutSummary: settings.aboutSummary,
+      excellenceThreshold: String(settings.excellenceThreshold),
+      monthlyExcellenceRatio: String(settings.monthlyExcellenceRatio),
+      currentPublishedMonth: String(settings.currentPublishedMonth),
+      currentPublishedYear: String(settings.currentPublishedYear),
+      totalUnitHeadcount: String(settings.totalUnitHeadcount),
+    });
+    setBands(settings.classificationBands.map((b) => ({ ...b })));
+  }, [settings]);
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
