@@ -192,21 +192,21 @@ function AppRouter() {
         )}
       </main>
 
-      <footer className="bg-[#7A1216] text-slate-300 border-t border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <EmblemIcon className="w-8 h-8 shrink-0" />
+      <footer className="bg-[#7A1216] text-slate-200 border-t border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="flex items-center gap-3.5">
+            <EmblemIcon className="h-11 w-auto shrink-0" />
             <div>
               <p className="font-serif text-base font-semibold text-white">
                 {bundle.settings.applicationName}
               </p>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-amber-100/80 mt-0.5">
                 {bundle.settings.organizationName} · {bundle.settings.slogan}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 text-xs text-slate-400">
+          <div className="flex flex-wrap items-center gap-5 text-xs text-amber-100/80">
             <button
               type="button"
               onClick={() => handlePublicNavigate('home')}
@@ -236,6 +236,12 @@ function AppRouter() {
               Quản trị nội bộ
             </button>
           </div>
+        </div>
+
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 border-t border-white/10 text-center">
+          <p className="text-xs font-medium tracking-wide text-[#E5C158]">
+            VanBien@Copyright
+          </p>
         </div>
       </footer>
     </div>

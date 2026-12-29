@@ -40,7 +40,7 @@ export function PublicHeader({
           onClick={() => handleSelect('home')}
           className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C158] rounded"
         >
-          <EmblemIcon className="w-7 h-7 shrink-0" />
+          <EmblemIcon className="h-9 w-auto shrink-0" />
           <span className="font-serif text-base sm:text-lg font-semibold tracking-wide text-white whitespace-nowrap shrink-0">
             Gương sáng Kỹ thuật Bảo vệ
           </span>
