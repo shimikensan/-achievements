@@ -130,19 +130,21 @@ export function ReviewTab({
                 </div>
 
                 {/* KPI summary row */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
-                  {ev.kpiScores.map((s) => (
-                    <div
-                      key={s.criterionId}
-                      className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 rounded border border-slate-100"
-                    >
-                      <span className="text-slate-700 truncate">{s.criterionName}</span>
-                      <span className="font-mono font-semibold text-[#7A1216] tabular-nums shrink-0">
-                        {formatScore(s.score)}/{s.maxScore}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                {ev.kpiScores.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                    {ev.kpiScores.map((s) => (
+                      <div
+                        key={s.criterionId}
+                        className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 rounded border border-slate-100"
+                      >
+                        <span className="text-slate-700 truncate">{s.criterionName}</span>
+                        <span className="font-mono font-semibold text-[#7A1216] tabular-nums shrink-0">
+                          {formatScore(s.score)}/{s.maxScore}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {/* Achievements preview */}
                 <div className="space-y-2">

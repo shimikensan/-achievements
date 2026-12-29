@@ -13,11 +13,7 @@ import {
   saveMonthlyEvaluation,
   uploadImageAsset,
 } from '../../lib/firestoreService';
-import {
-  buildScoreItemsFromCriteria,
-  calculateKpiTotals,
-  resolveClassification,
-} from '../../lib/kpi';
+import { resolveClassification } from '../../lib/kpi';
 import { generateSafeId } from '../../lib/validation';
 import { useToast } from '../../context/ToastContext';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -25,8 +21,6 @@ import type {
   AchievementItem,
   Department,
   EvaluationStatus,
-  KpiCriterion,
-  KpiScoreItem,
   MonthlyEvaluation,
   Personnel,
   SystemSettings,
@@ -38,7 +32,6 @@ interface EvaluationEntryTabProps {
   settings: SystemSettings;
   departments: Department[];
   personnel: Personnel[];
-  kpiCriteria: KpiCriterion[];
   evaluations: MonthlyEvaluation[];
   onRefresh: () => Promise<void>;
 }
@@ -48,16 +41,11 @@ export function EvaluationEntryTab({
   settings,
   departments,
   personnel,
-  kpiCriteria,
   evaluations,
   onRefresh,
 }: EvaluationEntryTabProps) {
   const { showToast } = useToast();
   const isAdmin = actor.role === 'admin';
-  const activeCriteria = useMemo(
-    () => kpiCriteria.filter((c) => c.status === 'active').sort((a, b) => a.order - b.order),
-    [kpiCriteria],
-  );
   const activePersonnel = useMemo(
     () => personnel.filter((p) => p.status === 'active'),
     [personnel],
@@ -72,7 +60,8 @@ export function EvaluationEntryTab({
   const [month, setMonth] = useState(settings.currentPublishedMonth);
   const [year, setYear] = useState(settings.currentPublishedYear);
   const [personnelId, setPersonnelId] = useState('');
-  const [scores, setScores] = useState<KpiScoreItem[]>([]);
+  const [totalScoreInput, setTotalScoreInput] = useState('');
+  const [maxTotalScoreInput, setMaxTotalScoreInput] = useState('100');
   const [achievements, setAchievements] = useState<AchievementItem[]>([]);
   const [isExcellence, setIsExcellence] = useState(false);
   const [reviewNote, setReviewNote] = useState('');
@@ -83,10 +72,17 @@ export function EvaluationEntryTab({
   const personMap = useMemo(() => new Map(personnel.map((p) => [p.id, p])), [personnel]);
   const deptMap = useMemo(() => new Map(departments.map((d) => [d.id, d])), [departments]);
 
-  const totals = calculateKpiTotals(scores);
+  const parsedMax = Number(maxTotalScoreInput);
+  const maxTotalScore =
+    Number.isFinite(parsedMax) && parsedMax > 0 ? Math.min(parsedMax, 10000) : 100;
+  const parsedScore = totalScoreInput.trim() === '' ? 0 : Number(totalScoreInput);
+  const numericScore = Number.isFinite(parsedScore)
+    ? Math.max(0, Math.min(parsedScore, maxTotalScore))
+    : 0;
+  const completionPercent = maxTotalScore > 0 ? (numericScore / maxTotalScore) * 100 : 0;
   const autoClassification = resolveClassification(
-    totals.totalScore,
-    totals.maxTotalScore,
+    numericScore,
+    maxTotalScore,
     settings.classificationBands,
   );
 
@@ -95,7 +91,8 @@ export function EvaluationEntryTab({
     setMonth(filterMonth);
     setYear(filterYear);
     setPersonnelId(activePersonnel[0]?.id || '');
-    setScores(buildScoreItemsFromCriteria(activeCriteria));
+    setTotalScoreInput('');
+    setMaxTotalScoreInput('100');
     setAchievements([
       {
         id: generateSafeId('ach'),
@@ -117,11 +114,8 @@ export function EvaluationEntryTab({
     setMonth(ev.month);
     setYear(ev.year);
     setPersonnelId(ev.personnelId);
-    setScores(
-      activeCriteria.length > 0
-        ? buildScoreItemsFromCriteria(activeCriteria, ev.kpiScores)
-        : ev.kpiScores,
-    );
+    setTotalScoreInput(String(ev.totalScore));
+    setMaxTotalScoreInput(String(ev.maxTotalScore > 0 ? ev.maxTotalScore : 100));
     setAchievements(
       ev.achievements.length > 0
         ? ev.achievements.map((a) => ({ ...a }))
@@ -130,17 +124,6 @@ export function EvaluationEntryTab({
     setIsExcellence(ev.isExcellence);
     setReviewNote(ev.reviewNote || '');
     setEditorOpen(true);
-  };
-
-  const handleScoreChange = (idx: number, raw: string) => {
-    const val = raw === '' ? 0 : Number(raw);
-    setScores((prev) =>
-      prev.map((item, i) => {
-        if (i !== idx) return item;
-        const clamped = Number.isFinite(val) ? Math.max(0, Math.min(val, item.maxScore)) : 0;
-        return { ...item, score: clamped };
-      }),
-    );
   };
 
   const addAchievement = () => {
@@ -194,10 +177,20 @@ export function EvaluationEntryTab({
       showToast('Vui lòng chọn cán bộ cần đánh giá.', 'error');
       return;
     }
-    if (scores.length === 0) {
-      showToast('Chưa có bộ tiêu chí KPI đang áp dụng.', 'error');
+    if (
+      totalScoreInput.trim() === '' ||
+      !Number.isFinite(Number(totalScoreInput)) ||
+      Number(totalScoreInput) < 0 ||
+      Number(totalScoreInput) > maxTotalScore
+    ) {
+      showToast(
+        `Vui lòng nhập điểm KPI cuối cùng hợp lệ (từ 0 đến ${formatScore(maxTotalScore)}).`,
+        'error',
+      );
       return;
     }
+
+    const finalScore = Math.round(Number(totalScoreInput) * 100) / 100;
 
     const validAchievements = achievements
       .filter((a) => a.title.trim().length > 0)
@@ -226,9 +219,9 @@ export function EvaluationEntryTab({
           departmentId: person.departmentId,
           month,
           year,
-          kpiScores: scores,
-          totalScore: totals.totalScore,
-          maxTotalScore: totals.maxTotalScore,
+          kpiScores: [],
+          totalScore: finalScore,
+          maxTotalScore,
           classification: autoClassification,
           isExcellence,
           achievements: validAchievements,
@@ -293,13 +286,13 @@ export function EvaluationEntryTab({
             Nhập thành tích tháng
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Cập nhật điểm KPI theo từng tiêu chí, thành tích nổi bật và gửi duyệt theo quy trình
+            Nhập điểm KPI cuối cùng, thành tích nổi bật và gửi duyệt theo quy trình
           </p>
         </div>
 
         <button
           type="button"
-          disabled={activePersonnel.length === 0 || activeCriteria.length === 0}
+          disabled={activePersonnel.length === 0}
           onClick={openNew}
           className="inline-flex items-center gap-2 px-4 py-2 bg-[#7A1216] hover:bg-[#93171C] text-white text-sm font-medium rounded-lg self-start disabled:opacity-50"
         >
@@ -408,61 +401,47 @@ export function EvaluationEntryTab({
             </div>
           </div>
 
-          {/* KPI Criteria Inputs */}
+          {/* Final KPI Score Input */}
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#7A1216]">Điểm đánh giá KPI</h3>
-              <div className="text-sm text-slate-700 tabular-nums">
-                Tổng điểm:{' '}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Điểm KPI cuối cùng *
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  max={maxTotalScore}
+                  required
+                  value={totalScoreInput}
+                  onChange={(e) => setTotalScoreInput(e.target.value)}
+                  placeholder="Ví dụ: 95"
+                  className="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm font-mono tabular-nums focus:outline-none focus:border-[#7A1216]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Điểm tối đa
+                </label>
+                <input
+                  type="number"
+                  step="1"
+                  min="1"
+                  max="10000"
+                  value={maxTotalScoreInput}
+                  onChange={(e) => setMaxTotalScoreInput(e.target.value)}
+                  className="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm font-mono tabular-nums focus:outline-none focus:border-[#7A1216]"
+                />
+              </div>
+              <div className="py-2 px-3.5 rounded-lg bg-[#FAF7F5] border border-slate-200 text-sm text-slate-700 tabular-nums">
+                Tỷ lệ:{' '}
                 <strong className="font-mono text-[#7A1216]">
-                  {formatScore(totals.totalScore)}/{formatScore(totals.maxTotalScore)}
+                  {formatPercent(completionPercent)}
                 </strong>{' '}
-                ({formatPercent(totals.completionPercent)}) · Xếp loại gợi ý:{' '}
+                · Xếp loại:{' '}
                 <strong className="text-[#9A6B16]">{autoClassification}</strong>
               </div>
-            </div>
-
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
-              {scores.map((s, idx) => (
-                <div
-                  key={s.criterionId}
-                  className="p-3.5 bg-white grid grid-cols-1 sm:grid-cols-12 gap-3 items-center"
-                >
-                  <div className="sm:col-span-6">
-                    <p className="text-sm font-medium text-[#7A1216]">{s.criterionName}</p>
-                    <p className="text-xs text-slate-500">
-                      Tối đa {s.maxScore} điểm · Trọng số ×{s.weight}
-                    </p>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="0"
-                      max={s.maxScore}
-                      value={s.score}
-                      onChange={(e) => handleScoreChange(idx, e.target.value)}
-                      className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-mono text-right tabular-nums"
-                    />
-                  </div>
-                  <div className="sm:col-span-4">
-                    <input
-                      type="text"
-                      maxLength={300}
-                      value={s.note || ''}
-                      onChange={(e) =>
-                        setScores((prev) =>
-                          prev.map((item, i) =>
-                            i === idx ? { ...item, note: e.target.value } : item,
-                          ),
-                        )
-                      }
-                      placeholder="Ghi chú ngắn (tùy chọn)..."
-                      className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs"
-                    />
-                  </div>
-                </div>
-              ))}
             </div>
 
             <label className="flex items-start gap-2.5 pt-2 text-sm text-slate-700 cursor-pointer">

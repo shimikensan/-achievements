@@ -2,21 +2,11 @@ import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
-  BarChart3,
   Calendar,
   FileText,
   Star,
   X,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { isSafeImageUrl } from '../../lib/assets';
 import {
   formatMonthYear,
@@ -50,24 +40,6 @@ export function PersonDetailView({
     evaluation.maxTotalScore > 0
       ? (evaluation.totalScore / evaluation.maxTotalScore) * 100
       : 0;
-
-  const chartData = useMemo(() => {
-    return evaluation.kpiScores.map((item) => {
-      const shortName =
-        item.criterionName.length > 26
-          ? `${item.criterionName.slice(0, 24)}…`
-          : item.criterionName;
-      const pct = item.maxScore > 0 ? Math.round((item.score / item.maxScore) * 100) : 0;
-      return {
-        name: shortName,
-        fullName: item.criterionName,
-        score: item.score,
-        maxScore: item.maxScore,
-        weight: item.weight,
-        percent: pct,
-      };
-    });
-  }, [evaluation.kpiScores]);
 
   const sortedHistory = useMemo(
     () =>
@@ -181,97 +153,7 @@ export function PersonDetailView({
           </div>
         </section>
 
-        {/* B. KPI Breakdown & Chart */}
-        <section className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 mb-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200 mb-6">
-            <div>
-              <h2 className="font-serif text-2xl font-semibold text-[#7A1216]">
-                Kết quả đánh giá KPI
-              </h2>
-              <p className="text-sm text-slate-500 mt-1">
-                Điểm đánh giá theo bộ tiêu chí và trọng số cấu hình của đơn vị
-              </p>
-            </div>
-
-            <BarChart3 className="w-5 h-5 text-[#C99A2E] shrink-0" />
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-5 h-[320px]">
-              {chartData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={chartData}
-                    layout="vertical"
-                    margin={{ top: 8, right: 20, left: 10, bottom: 8 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                    <XAxis type="number" domain={[0, 100]} unit="%" tick={{ fontSize: 11 }} />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      width={130}
-                      tick={{ fontSize: 11, fill: '#334155' }}
-                    />
-                    <Tooltip
-                      formatter={(value) => [`${value}%`, 'Tỷ lệ hoàn thành']}
-                      contentStyle={{
-                        borderRadius: '8px',
-                        border: '1px solid #E2E8F0',
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Bar dataKey="percent" fill="#7A1216" radius={[0, 4, 4, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="h-full flex items-center justify-center text-sm text-slate-400">
-                  Chưa có dữ liệu chi tiết tiêu chí KPI.
-                </div>
-              )}
-            </div>
-
-            <div className="lg:col-span-7 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-                    <th className="py-2.5 pr-4 font-medium">Tiêu chí đánh giá</th>
-                    <th className="py-2.5 px-3 font-medium text-right whitespace-nowrap">Trọng số</th>
-                    <th className="py-2.5 px-3 font-medium text-right whitespace-nowrap">Điểm đạt</th>
-                    <th className="py-2.5 pl-3 font-medium text-right whitespace-nowrap">Tỷ lệ</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {evaluation.kpiScores.map((item) => {
-                    const pct = item.maxScore > 0 ? (item.score / item.maxScore) * 100 : 0;
-                    return (
-                      <tr key={item.criterionId} className="hover:bg-slate-50/60">
-                        <td className="py-3 pr-4">
-                          <p className="font-medium text-[#7A1216]">{item.criterionName}</p>
-                          {item.note && (
-                            <p className="text-xs text-slate-500 mt-0.5">{item.note}</p>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-slate-600 tabular-nums">
-                          ×{item.weight}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono text-[#7A1216] tabular-nums whitespace-nowrap">
-                          {formatScore(item.score)}
-                          <span className="text-slate-400">/{formatScore(item.maxScore)}</span>
-                        </td>
-                        <td className="py-3 pl-3 text-right font-mono text-[#9A6B16] font-medium tabular-nums">
-                          {formatPercent(pct)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        {/* C. Achievements */}
+        {/* B. Achievements */}
         <section className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 mb-8">
           <div className="flex items-center justify-between pb-5 border-b border-slate-200 mb-6">
             <div>

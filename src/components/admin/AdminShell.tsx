@@ -10,7 +10,6 @@ import {
   Menu,
   RefreshCw,
   Settings,
-  Sliders,
   UserCog,
   Users,
   X,
@@ -21,7 +20,6 @@ import { useToast } from '../../context/ToastContext';
 import { formatFriendlyFirebaseError } from '../../lib/firestoreErrors';
 import {
   fetchAllDepartments,
-  fetchAllKpiCriteria,
   fetchAllPersonnel,
   fetchAuditLogs,
   fetchEvaluationsForStaff,
@@ -31,7 +29,7 @@ import {
 import { DEFAULT_SETTINGS_VALUES } from '../../lib/kpi';
 import { EmblemIcon } from '../EmblemLogo';
 import { AdminLoginPage } from './AdminLoginPage';
-import { DepartmentsTab, KpiCriteriaTab, PersonnelTab } from './CatalogTabs';
+import { DepartmentsTab, PersonnelTab } from './CatalogTabs';
 import { DashboardTab } from './DashboardTab';
 import { EvaluationEntryTab } from './EvaluationEntryTab';
 import { PublishTab, ReviewTab } from './ReviewAndPublishTabs';
@@ -39,7 +37,6 @@ import { AuditLogsTab, SettingsTab, UsersTab } from './SystemAdminTabs';
 import type {
   AuditLog,
   Department,
-  KpiCriterion,
   MonthlyEvaluation,
   Personnel,
   SystemSettings,
@@ -54,7 +51,6 @@ type AdminTabKey =
   | 'publish'
   | 'personnel'
   | 'departments'
-  | 'kpi'
   | 'users'
   | 'audit'
   | 'settings';
@@ -80,7 +76,6 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
   });
   const [departments, setDepartments] = useState<Department[]>([]);
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
-  const [kpiCriteria, setKpiCriteria] = useState<KpiCriterion[]>([]);
   const [evaluations, setEvaluations] = useState<MonthlyEvaluation[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [invites, setInvites] = useState<UserInvite[]>([]);
@@ -116,7 +111,6 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
           fetchPublicSettings(),
           fetchAllDepartments(),
           fetchAllPersonnel(),
-          fetchAllKpiCriteria(),
           fetchEvaluationsForStaff(profileRole, profileUid),
         ]);
 
@@ -131,11 +125,8 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
         if (coreResults[2].status === 'fulfilled') setPersonnel(coreResults[2].value);
         else errors.push(formatFriendlyFirebaseError(coreResults[2].reason));
 
-        if (coreResults[3].status === 'fulfilled') setKpiCriteria(coreResults[3].value);
+        if (coreResults[3].status === 'fulfilled') setEvaluations(coreResults[3].value);
         else errors.push(formatFriendlyFirebaseError(coreResults[3].reason));
-
-        if (coreResults[4].status === 'fulfilled') setEvaluations(coreResults[4].value);
-        else errors.push(formatFriendlyFirebaseError(coreResults[4].reason));
 
         if (profileRole === 'admin') {
           const adminResults = await Promise.allSettled([
@@ -214,7 +205,6 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
     { key: 'publish', label: 'Công bố kết quả', icon: <Globe className="w-4 h-4" />, adminOnly: true },
     { key: 'personnel', label: 'Quản lý cán bộ', icon: <Users className="w-4 h-4" /> },
     { key: 'departments', label: 'Quản lý đơn vị', icon: <Building2 className="w-4 h-4" />, adminOnly: true },
-    { key: 'kpi', label: 'Quản lý KPI', icon: <Sliders className="w-4 h-4" />, adminOnly: true },
     { key: 'users', label: 'Quản lý tài khoản', icon: <UserCog className="w-4 h-4" />, adminOnly: true },
     { key: 'audit', label: 'Nhật ký hoạt động', icon: <History className="w-4 h-4" />, adminOnly: true },
     { key: 'settings', label: 'Cấu hình hệ thống', icon: <Settings className="w-4 h-4" />, adminOnly: true },
@@ -406,7 +396,6 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
                   settings={settings}
                   departments={departments}
                   personnel={personnel}
-                  kpiCriteria={kpiCriteria}
                   evaluations={evaluations}
                   onRefresh={refreshAfterMutation}
                 />
@@ -443,13 +432,6 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
                   actor={profile}
                   departments={departments}
                   personnel={personnel}
-                  onRefresh={refreshAfterMutation}
-                />
-              )}
-              {activeTab === 'kpi' && isAdmin && (
-                <KpiCriteriaTab
-                  actor={profile}
-                  criteria={kpiCriteria}
                   onRefresh={refreshAfterMutation}
                 />
               )}
