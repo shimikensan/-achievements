@@ -68,3 +68,45 @@ export const settingsSchema = z.object({
   currentPublishedYear: z.coerce.number().int().min(2020).max(2100),
   totalUnitHeadcount: z.coerce.number().int().min(0).max(100000),
 });
+
+export const commendationSchema = z
+  .object({
+    targetType: z.enum(['collective', 'individual']),
+    recipientName: z
+      .string()
+      .trim()
+      .min(1, 'Vui lòng nhập tên tập thể hoặc cá nhân được khen thưởng.')
+      .max(160, 'Tên tối đa 160 ký tự.'),
+    recipientUnit: z.string().trim().max(120, 'Đơn vị tối đa 120 ký tự.'),
+    awardType: z.enum(['bang_khen', 'giay_khen', 'quyet_dinh', 'khac']),
+    title: z
+      .string()
+      .trim()
+      .min(2, 'Vui lòng nhập tiêu đề / hình thức khen thưởng.')
+      .max(200, 'Tiêu đề tối đa 200 ký tự.'),
+    content: z.string().trim().max(1200, 'Nội dung tối đa 1200 ký tự.'),
+    decisionNumber: z.string().trim().max(80, 'Số quyết định tối đa 80 ký tự.'),
+    issuedBy: z.string().trim().max(160, 'Cấp khen thưởng tối đa 160 ký tự.'),
+    issuedDate: z.string().trim().max(20, 'Ngày ký không hợp lệ.'),
+    imageUrl: z.string().trim().max(600, 'Đường dẫn ảnh tối đa 600 ký tự.'),
+    displayMode: z.enum(['both', 'text', 'image']),
+    status: z.enum(['DRAFT', 'PUBLISHED']),
+    order: z.coerce.number().int().min(0, 'Thứ tự phải từ 0 trở lên.').max(1000, 'Thứ tự tối đa 1000.'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.displayMode === 'image' && !data.imageUrl.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['imageUrl'],
+        message: 'Vui lòng tải ảnh hoặc dán đường dẫn ảnh khi chọn chế độ chỉ hiển thị hình ảnh.',
+      });
+    }
+    if (data.displayMode === 'text' && !data.content.trim() && !data.title.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['content'],
+        message: 'Vui lòng nhập nội dung khen thưởng.',
+      });
+    }
+  });
+

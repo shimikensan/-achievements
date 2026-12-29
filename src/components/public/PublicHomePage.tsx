@@ -13,7 +13,9 @@ import { HERO_BANNER_URL } from '../../lib/assets';
 import { formatMonthYear, formatPercent, formatScore } from '../../lib/format';
 import { OfficerPortrait } from '../OfficerPortrait';
 import { HonorCarousel3D } from './HonorCarousel3D';
+import { CommendationStage } from './CommendationStage';
 import type {
+  Commendation,
   Department,
   EnrichedEvaluation,
   MonthlyEvaluation,
@@ -26,6 +28,7 @@ interface PublicHomePageProps {
   departments: Department[];
   personnel: Personnel[];
   publishedEvaluations: MonthlyEvaluation[];
+  publishedCommendations: Commendation[];
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -41,6 +44,7 @@ export function PublicHomePage({
   departments,
   personnel,
   publishedEvaluations,
+  publishedCommendations,
   loading,
   error,
   onRetry,
@@ -265,6 +269,11 @@ export function PublicHomePage({
           year={activePeriod.year}
           onSelectEvaluation={onSelectEvaluation}
         />
+      )}
+
+      {/* Commendation Stage (Bằng khen, Giấy khen, Quyết định khen thưởng) */}
+      {!error && !loading && (
+        <CommendationStage items={publishedCommendations} onOpenAdmin={onOpenAdmin} />
       )}
 
       {/* Main Honorees Section */}

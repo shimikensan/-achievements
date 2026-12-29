@@ -137,3 +137,29 @@ export interface EnrichedEvaluation {
   person: Personnel | undefined;
   department: Department | undefined;
 }
+
+export type CommendationTargetType = 'collective' | 'individual';
+export type CommendationAwardType = 'bang_khen' | 'giay_khen' | 'quyet_dinh' | 'khac';
+export type CommendationDisplayMode = 'both' | 'text' | 'image';
+export type CommendationStatus = 'DRAFT' | 'PUBLISHED';
+
+export interface Commendation {
+  id: string;
+  targetType: CommendationTargetType;
+  recipientName: string;
+  recipientUnit: string;
+  awardType: CommendationAwardType;
+  title: string;
+  content: string;
+  decisionNumber: string;
+  issuedBy: string;
+  issuedDate: string;
+  imageUrl: string;
+  displayMode: CommendationDisplayMode;
+  status: CommendationStatus;
+  order: number;
+  createdBy: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+

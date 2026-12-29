@@ -35,5 +35,11 @@ service firebase.storage {
       allow read: if true;
       allow write: if isSignedIn() && isImageUnder5MB();
     }
+
+    // Ảnh bằng khen, giấy khen, quyết định khen thưởng
+    match /commendations/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn() && isImageUnder5MB();
+    }
   }
 }

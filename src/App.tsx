@@ -20,6 +20,7 @@ const INITIAL_BUNDLE: PublicDashboardBundle = {
   personnel: [],
   kpiCriteria: [],
   publishedEvaluations: [],
+  publishedCommendations: [],
 };
 
 function AppRouter() {
@@ -178,6 +179,7 @@ function AppRouter() {
             departments={bundle.departments}
             personnel={bundle.personnel}
             publishedEvaluations={bundle.publishedEvaluations}
+            publishedCommendations={bundle.publishedCommendations}
             loading={loading}
             error={error}
             onRetry={loadPublicData}

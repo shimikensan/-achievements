@@ -65,3 +65,22 @@ export const STATUS_STYLES: Record<EvaluationStatus, string> = {
   PUBLISHED: 'text-emerald-800 bg-emerald-50 border-emerald-200',
   REJECTED: 'text-rose-800 bg-rose-50 border-rose-200',
 };
+
+export const COMMENDATION_TARGET_LABELS = {
+  collective: 'Tập thể',
+  individual: 'Cá nhân',
+} as const;
+
+export const COMMENDATION_AWARD_LABELS = {
+  bang_khen: 'Bằng khen',
+  giay_khen: 'Giấy khen',
+  quyet_dinh: 'Quyết định khen thưởng',
+  khac: 'Hình thức khen thưởng khác',
+} as const;
+
+export const COMMENDATION_DISPLAY_MODE_LABELS = {
+  both: 'Cả chữ và hình ảnh',
+  text: 'Chỉ hiển thị chữ',
+  image: 'Chỉ hiển thị hình ảnh',
+} as const;
+

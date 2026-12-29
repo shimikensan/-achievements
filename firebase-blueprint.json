@@ -171,6 +171,49 @@
         "timestamp": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "userDisplayName", "action", "collectionName", "documentId", "description", "timestamp"]
+    },
+    "Commendation": {
+      "title": "Commendation",
+      "description": "Commendation record (certificate of merit, commendation certificate, or award decision) for collectives and individuals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["collective", "individual"] },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "recipientUnit": { "type": "string", "maxLength": 120 },
+        "awardType": { "type": "string", "enum": ["bang_khen", "giay_khen", "quyet_dinh", "khac"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 1200 },
+        "decisionNumber": { "type": "string", "maxLength": 80 },
+        "issuedBy": { "type": "string", "maxLength": 160 },
+        "issuedDate": { "type": "string", "maxLength": 20 },
+        "imageUrl": { "type": "string", "maxLength": 600 },
+        "displayMode": { "type": "string", "enum": ["both", "text", "image"] },
+        "status": { "type": "string", "enum": ["DRAFT", "PUBLISHED"] },
+        "order": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "targetType",
+        "recipientName",
+        "recipientUnit",
+        "awardType",
+        "title",
+        "content",
+        "decisionNumber",
+        "issuedBy",
+        "issuedDate",
+        "imageUrl",
+        "displayMode",
+        "status",
+        "order",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -205,6 +248,10 @@
     "/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Immutable operational audit logs readable only by admins."
+    },
+    "/commendations/{commendationId}": {
+      "schema": { "$ref": "#/entities/Commendation" },
+      "description": "Certificates of merit, commendation certificates, and decision images/text for collectives and individuals. Only PUBLISHED docs are public."
     }
   }
 }

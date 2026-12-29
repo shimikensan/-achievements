@@ -22,6 +22,11 @@ import { emailToInviteId, generateSafeId } from './validation';
 import type {
   AccountStatus,
   AuditLog,
+  Commendation,
+  CommendationAwardType,
+  CommendationDisplayMode,
+  CommendationStatus,
+  CommendationTargetType,
   Department,
   EntityStatus,
   EvaluationStatus,
@@ -40,6 +45,7 @@ export interface PublicDashboardBundle {
   personnel: Personnel[];
   kpiCriteria: KpiCriterion[];
   publishedEvaluations: MonthlyEvaluation[];
+  publishedCommendations: Commendation[];
 }
 
 export interface BackupPayload {
@@ -113,19 +119,30 @@ export async function fetchPublicSettings(): Promise<SystemSettings> {
 
 export async function fetchPublicData(): Promise<PublicDashboardBundle> {
   try {
-    const [settings, deptSnap, personnelSnap, criteriaSnap, evalSnap] = await Promise.all([
-      fetchPublicSettings(),
-      getDocs(query(collection(db, 'departments'), where('status', '==', 'active'), limit(100))),
-      getDocs(query(collection(db, 'personnel'), where('status', '==', 'active'), limit(300))),
-      getDocs(query(collection(db, 'kpiCriteria'), where('status', '==', 'active'), limit(50))),
-      getDocs(
-        query(
-          collection(db, 'monthlyEvaluations'),
-          where('status', '==', 'PUBLISHED'),
-          limit(500),
+    const [settings, deptSnap, personnelSnap, criteriaSnap, evalSnap, commendationSnap] =
+      await Promise.all([
+        fetchPublicSettings(),
+        getDocs(query(collection(db, 'departments'), where('status', '==', 'active'), limit(100))),
+        getDocs(query(collection(db, 'personnel'), where('status', '==', 'active'), limit(300))),
+        getDocs(query(collection(db, 'kpiCriteria'), where('status', '==', 'active'), limit(50))),
+        getDocs(
+          query(
+            collection(db, 'monthlyEvaluations'),
+            where('status', '==', 'PUBLISHED'),
+            limit(500),
+          ),
         ),
-      ),
-    ]);
+        getDocs(
+          query(
+            collection(db, 'commendations'),
+            where('status', '==', 'PUBLISHED'),
+            limit(100),
+          ),
+        ).catch((err) => {
+          console.warn('Could not load public commendations:', err);
+          return null;
+        }),
+      ]);
 
     const departments = deptSnap.docs
       .map((d) => d.data() as Department)
@@ -147,7 +164,23 @@ export async function fetchPublicData(): Promise<PublicDashboardBundle> {
         return b.totalScore - a.totalScore;
       });
 
-    return { settings, departments, personnel, kpiCriteria, publishedEvaluations };
+    const publishedCommendations = commendationSnap
+      ? commendationSnap.docs
+          .map((d) => d.data() as Commendation)
+          .sort((a, b) => {
+            if (a.order !== b.order) return a.order - b.order;
+            return (b.issuedDate || '').localeCompare(a.issuedDate || '');
+          })
+      : [];
+
+    return {
+      settings,
+      departments,
+      personnel,
+      kpiCriteria,
+      publishedEvaluations,
+      publishedCommendations,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'public_dashboard');
   }
@@ -941,7 +974,7 @@ const ALLOWED_MIME = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
 
 export async function uploadImageAsset(
   file: File,
-  folder: 'portraits' | `evidence/${string}`,
+  folder: 'portraits' | 'commendations' | `evidence/${string}`,
 ): Promise<string> {
   if (!ALLOWED_MIME.includes(file.type)) {
     throw new Error('Chỉ hỗ trợ định dạng ảnh JPG, PNG hoặc WebP.');
@@ -951,7 +984,7 @@ export async function uploadImageAsset(
     throw new Error(
       folder === 'portraits'
         ? 'Dung lượng ảnh chân dung tối đa là 2MB.'
-        : 'Dung lượng ảnh minh chứng tối đa là 5MB.',
+        : 'Dung lượng ảnh tối đa là 5MB.',
     );
   }
   const ext = file.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'jpg';
@@ -959,6 +992,163 @@ export async function uploadImageAsset(
   const storageRef = ref(storage, `${folder}/${fileName}`);
   await uploadBytes(storageRef, file, { contentType: file.type });
   return getDownloadURL(storageRef);
+}
+
+// -----------------------------------------------------------------------------
+// Commendations (Bằng khen, Giấy khen, Quyết định khen thưởng)
+// -----------------------------------------------------------------------------
+export async function fetchAllCommendations(
+  role: UserRole,
+  uid: string,
+): Promise<Commendation[]> {
+  try {
+    if (role === 'admin') {
+      const snap = await getDocs(query(collection(db, 'commendations'), limit(150)));
+      return snap.docs
+        .map((d) => d.data() as Commendation)
+        .sort((a, b) => {
+          if (a.order !== b.order) return a.order - b.order;
+          return (b.issuedDate || '').localeCompare(a.issuedDate || '');
+        });
+    }
+
+    const [ownSnap, pubSnap] = await Promise.all([
+      getDocs(query(collection(db, 'commendations'), where('createdBy', '==', uid), limit(100))),
+      getDocs(query(collection(db, 'commendations'), where('status', '==', 'PUBLISHED'), limit(100))),
+    ]);
+
+    const map = new Map<string, Commendation>();
+    ownSnap.docs.forEach((d) => map.set(d.id, d.data() as Commendation));
+    pubSnap.docs.forEach((d) => map.set(d.id, d.data() as Commendation));
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.order !== b.order) return a.order - b.order;
+      return (b.issuedDate || '').localeCompare(a.issuedDate || '');
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'commendations');
+  }
+}
+
+export async function saveCommendation(
+  actor: UserProfile,
+  payload: {
+    id?: string;
+    targetType: CommendationTargetType;
+    recipientName: string;
+    recipientUnit: string;
+    awardType: CommendationAwardType;
+    title: string;
+    content: string;
+    decisionNumber: string;
+    issuedBy: string;
+    issuedDate: string;
+    imageUrl: string;
+    displayMode: CommendationDisplayMode;
+    status: CommendationStatus;
+    order: number;
+  },
+): Promise<string> {
+  const isNew = !payload.id;
+  const id = payload.id || generateSafeId('kt');
+  const path = `commendations/${id}`;
+  const isAdminActor = actor.role === 'admin';
+  const safeStatus: CommendationStatus = isAdminActor ? payload.status : 'DRAFT';
+
+  const baseFields = {
+    targetType: payload.targetType,
+    recipientName: payload.recipientName.trim().slice(0, 160),
+    recipientUnit: payload.recipientUnit.trim().slice(0, 120),
+    awardType: payload.awardType,
+    title: payload.title.trim().slice(0, 200),
+    content: payload.content.trim().slice(0, 1200),
+    decisionNumber: payload.decisionNumber.trim().slice(0, 80),
+    issuedBy: payload.issuedBy.trim().slice(0, 160),
+    issuedDate: payload.issuedDate.trim().slice(0, 20),
+    imageUrl: payload.imageUrl.trim().slice(0, 600),
+    displayMode: payload.displayMode,
+    order: Math.max(0, Math.min(1000, Math.round(Number(payload.order) || 0))),
+  };
+
+  try {
+    if (isNew) {
+      await setDoc(doc(db, 'commendations', id), {
+        id,
+        ...baseFields,
+        status: safeStatus,
+        createdBy: actor.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else if (isAdminActor) {
+      await updateDoc(doc(db, 'commendations', id), {
+        ...baseFields,
+        status: safeStatus,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(db, 'commendations', id), {
+        ...baseFields,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await logAudit({
+      userId: actor.uid,
+      userDisplayName: actor.displayName,
+      action: isNew ? 'CREATE_COMMENDATION' : 'UPDATE_COMMENDATION',
+      collectionName: 'commendations',
+      documentId: id,
+      description: `${isNew ? 'Thêm mới' : 'Cập nhật'} khen thưởng: ${baseFields.title} — ${baseFields.recipientName}`,
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+  }
+}
+
+export async function toggleCommendationStatus(
+  actor: UserProfile,
+  item: Commendation,
+  status: CommendationStatus,
+): Promise<void> {
+  const path = `commendations/${item.id}`;
+  try {
+    await updateDoc(doc(db, 'commendations', item.id), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+    await logAudit({
+      userId: actor.uid,
+      userDisplayName: actor.displayName,
+      action: status === 'PUBLISHED' ? 'PUBLISH_COMMENDATION' : 'UNPUBLISH_COMMENDATION',
+      collectionName: 'commendations',
+      documentId: item.id,
+      description: `${status === 'PUBLISHED' ? 'Công bố' : 'Ẩn về bản nháp'} khen thưởng: ${item.title} — ${item.recipientName}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeCommendation(
+  actor: UserProfile,
+  item: Commendation,
+): Promise<void> {
+  const path = `commendations/${item.id}`;
+  try {
+    await deleteDoc(doc(db, 'commendations', item.id));
+    await logAudit({
+      userId: actor.uid,
+      userDisplayName: actor.displayName,
+      action: 'DELETE_COMMENDATION',
+      collectionName: 'commendations',
+      documentId: item.id,
+      description: `Xóa mục khen thưởng: ${item.title} — ${item.recipientName}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }
 
 // -----------------------------------------------------------------------------

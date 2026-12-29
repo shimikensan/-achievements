@@ -239,6 +239,38 @@ service cloud.firestore {
         data.timestamp is timestamp;
     }
 
+    function isValidCommendation(data) {
+      return data.keys().hasAll([
+          'id', 'targetType', 'recipientName', 'recipientUnit',
+          'awardType', 'title', 'content', 'decisionNumber',
+          'issuedBy', 'issuedDate', 'imageUrl', 'displayMode',
+          'status', 'order', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'targetType', 'recipientName', 'recipientUnit',
+          'awardType', 'title', 'content', 'decisionNumber',
+          'issuedBy', 'issuedDate', 'imageUrl', 'displayMode',
+          'status', 'order', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        (data.targetType == 'collective' || data.targetType == 'individual') &&
+        isValidString(data.recipientName, 1, 160) &&
+        isValidString(data.recipientUnit, 0, 120) &&
+        (data.awardType == 'bang_khen' || data.awardType == 'giay_khen' || data.awardType == 'quyet_dinh' || data.awardType == 'khac') &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.content, 0, 1200) &&
+        isValidString(data.decisionNumber, 0, 80) &&
+        isValidString(data.issuedBy, 0, 160) &&
+        isValidString(data.issuedDate, 0, 20) &&
+        isValidString(data.imageUrl, 0, 600) &&
+        (data.displayMode == 'both' || data.displayMode == 'text' || data.displayMode == 'image') &&
+        (data.status == 'DRAFT' || data.status == 'PUBLISHED') &&
+        data.order is number && data.order >= 0 && data.order <= 1000 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // /users/{userId} — PII Isolated (Pillar 6)
     // -------------------------------------------------------------------------
@@ -478,6 +510,64 @@ service cloud.firestore {
         incoming().timestamp == request.time;
 
       allow update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /commendations/{commendationId} — Certificates & Decisions Honor Stage
+    // -------------------------------------------------------------------------
+    match /commendations/{commendationId} {
+      allow get: if isValidId(commendationId) && (
+        existing().status == 'PUBLISHED' ||
+        isAdmin() ||
+        (isActiveDataEntry() && existing().createdBy == request.auth.uid)
+      );
+
+      allow list: if (
+        existing().status == 'PUBLISHED' ||
+        isAdmin() ||
+        (isActiveDataEntry() && existing().createdBy == request.auth.uid)
+      );
+
+      allow create: if isValidId(commendationId) && isActiveStaff() && isValidCommendation(incoming()) &&
+        incoming().id == commendationId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (isActiveDataEntry() && incoming().status == 'DRAFT'));
+
+      allow update: if isValidId(commendationId) && isActiveStaff() && isValidCommendation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'targetType', 'recipientName', 'recipientUnit',
+              'awardType', 'title', 'content', 'decisionNumber',
+              'issuedBy', 'issuedDate', 'imageUrl', 'displayMode',
+              'status', 'order', 'updatedAt'
+            ])
+          ) ||
+          (
+            isActiveDataEntry() &&
+            existing().createdBy == request.auth.uid &&
+            existing().status == 'DRAFT' &&
+            incoming().status == 'DRAFT' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'targetType', 'recipientName', 'recipientUnit',
+              'awardType', 'title', 'content', 'decisionNumber',
+              'issuedBy', 'issuedDate', 'imageUrl', 'displayMode',
+              'order', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(commendationId) && (
+        isAdmin() ||
+        (isActiveDataEntry() && existing().createdBy == request.auth.uid && existing().status == 'DRAFT')
+      );
     }
   }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  Award,
   Building2,
   CheckSquare,
   FilePlus2,
@@ -19,6 +20,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { formatFriendlyFirebaseError } from '../../lib/firestoreErrors';
 import {
+  fetchAllCommendations,
   fetchAllDepartments,
   fetchAllPersonnel,
   fetchAuditLogs,
@@ -30,12 +32,14 @@ import { DEFAULT_SETTINGS_VALUES } from '../../lib/kpi';
 import { EmblemIcon } from '../EmblemLogo';
 import { AdminLoginPage } from './AdminLoginPage';
 import { DepartmentsTab, PersonnelTab } from './CatalogTabs';
+import { CommendationsTab } from './CommendationsTab';
 import { DashboardTab } from './DashboardTab';
 import { EvaluationEntryTab } from './EvaluationEntryTab';
 import { PublishTab, ReviewTab } from './ReviewAndPublishTabs';
 import { AuditLogsTab, SettingsTab, UsersTab } from './SystemAdminTabs';
 import type {
   AuditLog,
+  Commendation,
   Department,
   MonthlyEvaluation,
   Personnel,
@@ -47,6 +51,7 @@ import type {
 type AdminTabKey =
   | 'dashboard'
   | 'evaluations'
+  | 'commendations'
   | 'review'
   | 'publish'
   | 'personnel'
@@ -77,6 +82,7 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
   const [departments, setDepartments] = useState<Department[]>([]);
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
   const [evaluations, setEvaluations] = useState<MonthlyEvaluation[]>([]);
+  const [commendations, setCommendations] = useState<Commendation[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [invites, setInvites] = useState<UserInvite[]>([]);
   const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -112,6 +118,7 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
           fetchAllDepartments(),
           fetchAllPersonnel(),
           fetchEvaluationsForStaff(profileRole, profileUid),
+          fetchAllCommendations(profileRole, profileUid),
         ]);
 
         const errors: string[] = [];
@@ -127,6 +134,9 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
 
         if (coreResults[3].status === 'fulfilled') setEvaluations(coreResults[3].value);
         else errors.push(formatFriendlyFirebaseError(coreResults[3].reason));
+
+        if (coreResults[4].status === 'fulfilled') setCommendations(coreResults[4].value);
+        else console.warn('Could not load commendations:', coreResults[4].reason);
 
         if (profileRole === 'admin') {
           const adminResults = await Promise.allSettled([
@@ -195,6 +205,7 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
   const menuItems: { key: AdminTabKey; label: string; icon: ReactNode; adminOnly?: boolean; badge?: number }[] = [
     { key: 'dashboard', label: 'Tổng quan', icon: <LayoutDashboard className="w-4 h-4" /> },
     { key: 'evaluations', label: 'Nhập thành tích tháng', icon: <FilePlus2 className="w-4 h-4" /> },
+    { key: 'commendations', label: 'Bằng khen / Giấy khen', icon: <Award className="w-4 h-4" /> },
     {
       key: 'review',
       label: 'Duyệt thành tích',
@@ -397,6 +408,14 @@ export function AdminShell({ onBackToPublic, onPublicDataChanged }: AdminShellPr
                   departments={departments}
                   personnel={personnel}
                   evaluations={evaluations}
+                  onRefresh={refreshAfterMutation}
+                />
+              )}
+              {activeTab === 'commendations' && (
+                <CommendationsTab
+                  actor={profile}
+                  departments={departments}
+                  commendations={commendations}
                   onRefresh={refreshAfterMutation}
                 />
               )}
