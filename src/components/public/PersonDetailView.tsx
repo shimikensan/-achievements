@@ -5,7 +5,6 @@ import {
   BarChart3,
   Calendar,
   FileText,
-  Radar as RadarIcon,
   Star,
   X,
 } from 'lucide-react';
@@ -13,11 +12,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  PolarAngleAxis,
-  PolarGrid,
-  PolarRadiusAxis,
-  Radar,
-  RadarChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -50,7 +44,6 @@ export function PersonDetailView({
   onBack,
   onSelectEvaluation,
 }: PersonDetailViewProps) {
-  const [chartType, setChartType] = useState<'radar' | 'bar'>('radar');
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const completionPct =
@@ -200,92 +193,36 @@ export function PersonDetailView({
               </p>
             </div>
 
-            <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg self-start">
-              <button
-                type="button"
-                onClick={() => setChartType('radar')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  chartType === 'radar'
-                    ? 'bg-white text-[#7A1216] shadow-sm'
-                    : 'text-slate-600 hover:text-[#7A1216]'
-                }`}
-              >
-                <RadarIcon className="w-3.5 h-3.5" />
-                Biểu đồ Radar
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartType('bar')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  chartType === 'bar'
-                    ? 'bg-white text-[#7A1216] shadow-sm'
-                    : 'text-slate-600 hover:text-[#7A1216]'
-                }`}
-              >
-                <BarChart3 className="w-3.5 h-3.5" />
-                Biểu đồ cột
-              </button>
-            </div>
+            <BarChart3 className="w-5 h-5 text-[#C99A2E] shrink-0" />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-5 h-[320px]">
               {chartData.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  {chartType === 'radar' ? (
-                    <RadarChart data={chartData} outerRadius="70%">
-                      <PolarGrid stroke="#CBD5E1" />
-                      <PolarAngleAxis
-                        dataKey="name"
-                        tick={{ fontSize: 11, fill: '#334155' }}
-                      />
-                      <PolarRadiusAxis
-                        angle={30}
-                        domain={[0, 100]}
-                        tick={{ fontSize: 10, fill: '#64748B' }}
-                      />
-                      <Radar
-                        name="Tỷ lệ đạt (%)"
-                        dataKey="percent"
-                        stroke="#7A1216"
-                        fill="#C99A2E"
-                        fillOpacity={0.38}
-                        strokeWidth={2}
-                      />
-                      <Tooltip
-                        formatter={(value) => [`${value}%`, 'Tỷ lệ hoàn thành']}
-                        contentStyle={{
-                          borderRadius: '8px',
-                          border: '1px solid #E2E8F0',
-                          fontSize: '12px',
-                        }}
-                      />
-                    </RadarChart>
-                  ) : (
-                    <BarChart
-                      data={chartData}
-                      layout="vertical"
-                      margin={{ top: 8, right: 20, left: 10, bottom: 8 }}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                      <XAxis type="number" domain={[0, 100]} unit="%" tick={{ fontSize: 11 }} />
-                      <YAxis
-                        type="category"
-                        dataKey="name"
-                        width={130}
-                        tick={{ fontSize: 11, fill: '#334155' }}
-                      />
-                      <Tooltip
-                        formatter={(value) => [`${value}%`, 'Tỷ lệ hoàn thành']}
-                        contentStyle={{
-                          borderRadius: '8px',
-                          border: '1px solid #E2E8F0',
-                          fontSize: '12px',
-                        }}
-                      />
-                      <Bar dataKey="percent" fill="#7A1216" radius={[0, 4, 4, 0]} />
-                    </BarChart>
-                  )}
+                  <BarChart
+                    data={chartData}
+                    layout="vertical"
+                    margin={{ top: 8, right: 20, left: 10, bottom: 8 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis type="number" domain={[0, 100]} unit="%" tick={{ fontSize: 11 }} />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={130}
+                      tick={{ fontSize: 11, fill: '#334155' }}
+                    />
+                    <Tooltip
+                      formatter={(value) => [`${value}%`, 'Tỷ lệ hoàn thành']}
+                      contentStyle={{
+                        borderRadius: '8px',
+                        border: '1px solid #E2E8F0',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar dataKey="percent" fill="#7A1216" radius={[0, 4, 4, 0]} />
+                  </BarChart>
                 </ResponsiveContainer>
               ) : (
                 <div className="h-full flex items-center justify-center text-sm text-slate-400">

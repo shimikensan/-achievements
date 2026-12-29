@@ -12,6 +12,7 @@ import {
 import { HERO_BANNER_URL } from '../../lib/assets';
 import { formatMonthYear, formatPercent, formatScore } from '../../lib/format';
 import { OfficerPortrait } from '../OfficerPortrait';
+import { HonorCarousel3D } from './HonorCarousel3D';
 import type {
   Department,
   EnrichedEvaluation,
@@ -88,6 +89,15 @@ export function PublicHomePage({
         department: deptMap.get(evaluation.departmentId),
       }));
   }, [publishedEvaluations, activePeriod, personMap, deptMap]);
+
+  const carouselItems = useMemo<EnrichedEvaluation[]>(() => {
+    return [...periodEvaluations].sort((a, b) => {
+      if (b.evaluation.totalScore !== a.evaluation.totalScore) {
+        return b.evaluation.totalScore - a.evaluation.totalScore;
+      }
+      return (a.person?.fullName || '').localeCompare(b.person?.fullName || '', 'vi');
+    });
+  }, [periodEvaluations]);
 
   const excellenceCount = useMemo(
     () => periodEvaluations.filter((e) => e.evaluation.isExcellence).length,
@@ -246,6 +256,16 @@ export function PublicHomePage({
           </div>
         </div>
       </section>
+
+      {/* Interactive 3D Honor Slide Carousel (Three.js + GSAP) */}
+      {!error && !loading && carouselItems.length > 0 && (
+        <HonorCarousel3D
+          items={carouselItems}
+          month={activePeriod.month}
+          year={activePeriod.year}
+          onSelectEvaluation={onSelectEvaluation}
+        />
+      )}
 
       {/* Main Honorees Section */}
       <section
